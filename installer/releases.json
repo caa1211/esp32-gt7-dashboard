@@ -1,6 +1,18 @@
 {
   "versions": [
     {
+      "version": "2.0.2",
+      "notes": [
+        "Fixed Direct GT7 setup after a factory reset or a canceled Wi-Fi setup. The setup QR code stays available until Wi-Fi connects or setup is canceled.",
+        "Kept the setup hotspot available after failed connection attempts and added an on-screen Try Again prompt.",
+        "Previously verified Wi-Fi connections retry in the background when temporarily offline. Wi-Fi settings from older firmware require one successful setup after upgrading."
+      ],
+      "manifests": {
+        "ili9341": "versions/2.0.2/manifest-ili9341.json",
+        "st7789": "versions/2.0.2/manifest-st7789.json"
+      }
+    },
+    {
       "version": "2.0.1",
       "notes": [
         "Fixed blank reverse gear in Mono and blank neutral/reverse gears in Retro and Radar when using SimHub.",
@@ -108,19 +120,6 @@
       "manifests": {
         "ili9341": "versions/1.4.2/manifest-ili9341.json",
         "st7789": "versions/1.4.2/manifest-st7789.json"
-      }
-    },
-    {
-      "version": "1.3.0",
-      "notes": [
-        "Added switchable GT3, Classic, and Retro dashboard themes with persistent on-device selection; GT3 remains the default.",
-        "Added the touch Settings menu: tap an active display to open Settings, or tap a sleeping display to wake it.",
-        "Added Device Settings with persistent 20–100% brightness control and protected Wi-Fi reset access.",
-        "Refined the Classic min-alert RPM marker and increased Retro gear readability."
-      ],
-      "manifests": {
-        "ili9341": "versions/1.3.0/manifest-ili9341.json",
-        "st7789": "versions/1.3.0/manifest-st7789.json"
       }
     }
   ]

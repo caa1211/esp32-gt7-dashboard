@@ -1,4 +1,9 @@
 {
+  "2.0.2": [
+    "Fixed Direct GT7 setup after a factory reset or a canceled Wi-Fi setup. The setup QR code stays available until Wi-Fi connects or setup is canceled.",
+    "Kept the setup hotspot available after failed connection attempts and added an on-screen Try Again prompt.",
+    "Previously verified Wi-Fi connections retry in the background when temporarily offline. Wi-Fi settings from older firmware require one successful setup after upgrading."
+  ],
   "2.0.1": [
     "Fixed blank reverse gear in Mono and blank neutral/reverse gears in Retro and Radar when using SimHub.",
     "Matched Mono neutral and reverse letters with consistent full-stroke glyphs while preserving the numeric gear style."
