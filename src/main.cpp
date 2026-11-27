@@ -1136,18 +1136,24 @@ void serviceDashboardNetwork() {
         shCustomProtocol.networkState("Wi-Fi unavailable; USB ready", false, false); return;
     }
     const auto mode = shCustomProtocol.telemetryMode();
+    static bool resetPending = false;
+    static uint32_t resetsRequested = 0;
+    if (shCustomProtocol.takeWifiResetRequest()) resetPending = true;
+    if (resetPending) {
+        gt7Telem.stop(); gt7SocketReady = false;
+        shCustomProtocol.setGT7TransportReady(false);
+        if (!dashboardNetwork.send(DashboardNetwork::Action::Reset, mode)) return;
+        ++resetsRequested;
+        resetPending = false;
+    }
     if (shCustomProtocol.takeNetworkChange()) {
         gt7Telem.stop(); gt7SocketReady = false;
         dashboardNetwork.send(DashboardNetwork::Action::Configure, mode, shCustomProtocol.needsFirstSetup());
     }
-    if (shCustomProtocol.takeWifiResetRequest()) {
-        gt7Telem.stop(); gt7SocketReady = false;
-        dashboardNetwork.send(DashboardNetwork::Action::Reset, mode);
-    }
     if (shCustomProtocol.takeWifiStopRequest()) dashboardNetwork.send(DashboardNetwork::Action::StopPortal, mode);
     DashboardNetwork::Status status;
-    if (dashboardNetwork.receive(status)) {
-        shCustomProtocol.networkState(status.message, status.portal, status.connected, status.configured);
+    if (dashboardNetwork.receive(status) && status.resetsCompleted == resetsRequested) {
+        shCustomProtocol.networkState(status.message, status.portal, mode == TelemetryMode::GT7 && status.connected, status.setupFailure);
         const bool connected = mode == TelemetryMode::GT7 && status.connected;
         if (connected && !gt7SocketReady) {
             gt7Telem.begin(IPAddress(255,255,255,255), 'C'); gt7SocketReady = true;

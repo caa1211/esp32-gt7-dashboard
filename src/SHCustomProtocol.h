@@ -245,7 +245,8 @@ private:
     bool gt7Dirty = false, simhubDirty = false;
     bool firstRun = false, networkChanged = true, gt7TransportReady = false;
     bool wifiConfigured = false;
-    bool wifiStopRequested = false, wifiPortalActive = false;
+    bool wifiStopRequested = false, wifiPortalActive = false, wifiSetupFailed = false;
+    uint32_t lastWifiSetupFailure = 0;
     bool touchSetupRequired = false;
     bool connectionChoiceCanCancel = false;
     bool gt7SelectionPending = false;
@@ -969,12 +970,11 @@ public:
     }
     bool takeNetworkChange() { bool v = networkChanged; networkChanged = false; return v; }
     bool takeWifiStopRequest() { bool v = wifiStopRequested; wifiStopRequested = false; return v; }
-    void networkState(const String &status, bool portal, bool connected, bool configured = false) {
-        // Wi-Fi is intentionally powered off in SimHub mode. In that state
-        // esp_wifi_get_config cannot report the credentials that remain saved
-        // in flash, so a false status must not erase our cached result.
-        if (telemetry.mode == TelemetryMode::GT7 || configured)
-            wifiConfigured = configured;
+    void networkState(const String &status, bool portal, bool connected, uint32_t setupFailure = 0) {
+        if (connected && !wifiConfigured) {
+            wifiConfigured = true;
+            if (dashboardPreferencesReady) dashboardPreferences.putBool("wifiVerified", true);
+        }
         if (connected && settingsScreen == SettingsScreen::WifiSettings) {
             if (gt7SelectionPending) selectConnection(TelemetryMode::GT7);
             else closeSettings();
@@ -982,11 +982,18 @@ public:
         if (networkStatus != status || wifiPortalActive != portal) {
             networkStatus = status; wifiPortalActive = portal; connectingScreenActive = false;
         }
+        if (lastWifiSetupFailure != setupFailure) {
+            lastWifiSetupFailure = setupFailure;
+            wifiSetupFailed = setupFailure != 0;
+            if (settingsScreen == SettingsScreen::WifiSettings)
+                drawSettingsScreen(settingsPressedButton);
+        }
     }
     void initializeTelemetry() {
         WiFi.mode(WIFI_STA);
         const bool hasSavedWifi = dashboardHasSavedWifi();
-        wifiConfigured = hasSavedWifi;
+        wifiConfigured = hasSavedWifi && dashboardPreferencesReady &&
+            dashboardPreferences.getBool("wifiVerified", false);
         WiFi.mode(WIFI_OFF);
         uint8_t storedConnection = 0;
         if (dashboardPreferencesReady)
@@ -1002,8 +1009,11 @@ public:
         if (touchSetupRequired) showSettingsScreen(SettingsScreen::InitialTouch);
         else if (telemetry.mode == TelemetryMode::Auto)
             showSettingsScreen(SettingsScreen::ConnectionChoice);
-        else if (telemetry.mode == TelemetryMode::GT7 && !hasSavedWifi)
-            showSettingsScreen(SettingsScreen::WifiSettings);
+        else if (telemetry.mode == TelemetryMode::GT7 && !wifiConfigured) {
+            telemetry.mode = TelemetryMode::Auto;
+            firstRun = true;
+            requestConnection(TelemetryMode::GT7, SettingsScreen::ConnectionChoice);
+        }
         networkChanged = true;
     }
     void setGT7TransportReady(bool ready) { gt7TransportReady = ready; }
@@ -1831,6 +1841,26 @@ public:
         }
         else if (settingsScreen == SettingsScreen::WifiSettings) {
             tft.setTextColor(TFT_WHITE, TFT_BLACK); tft.drawString("WI-FI SETUP", X_CENTER, 18, 4);
+            if (wifiSetupFailed) {
+                tft.setTextColor(TFT_RED, TFT_BLACK);
+                tft.drawString("WI-FI CONNECTION FAILED", X_CENTER, 83, 2);
+                tft.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+                tft.drawString("Check and re-enter your password", X_CENTER, 115, 2);
+                tft.drawString("on your phone", X_CENTER, 139, 2);
+                drawSettingsButton(85, 204, 150, 28, "TRY AGAIN", pressedButton == 1);
+                tft.setTextDatum(TL_DATUM);
+                return;
+            }
+            if (!wifiPortalActive) {
+                tft.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+                const bool setupUnavailable = networkStatus == "Wi-Fi setup unavailable" ||
+                    networkStatus == "Wi-Fi unavailable; USB ready";
+                tft.drawString(setupUnavailable ? "Wi-Fi setup unavailable" : "Starting Wi-Fi setup...",
+                    X_CENTER, 113, 2);
+                drawSettingsButton(105, 204, 110, 28, "BACK", pressedButton == 0);
+                tft.setTextDatum(TL_DATUM);
+                return;
+            }
             drawWifiSetupQrCode();
             tft.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
             tft.drawString("Scan to join", 235, 53, 2);
@@ -1890,7 +1920,9 @@ public:
             drawSettingsScreen(pressed ? button : -1); return;
         }
         if (settingsScreen == SettingsScreen::WifiSettings) {
-            drawSettingsButton(105, 204, 110, 28, "BACK", pressed); return;
+            if (wifiSetupFailed) drawSettingsButton(85, 204, 150, 28, "TRY AGAIN", pressed);
+            else drawSettingsButton(105, 204, 110, 28, "BACK", pressed);
+            return;
         }
 		if (settingsScreen == SettingsScreen::Main)
 		{
@@ -2067,6 +2099,7 @@ public:
             return -1;
         }
         if (settingsScreen == SettingsScreen::WifiSettings) {
+            if (wifiSetupFailed) return touchInside(85, 204, 150, 28) ? 1 : -1;
             if (touchInside(105, 204, 110, 28)) return 0;
             return -1;
         }
@@ -2124,6 +2157,10 @@ public:
 		else if (settingsScreen == SettingsScreen::WifiSettings)
 		{
 			if (button == 0) cancelPendingGT7();
+            else if (button == 1) {
+                wifiSetupFailed = false;
+                drawSettingsScreen();
+            }
 		}
 		else if (settingsScreen == SettingsScreen::Main)
 		{
@@ -2209,6 +2246,8 @@ public:
                 telemetry.active = TelemetrySource::None;
                 firstRun = true;
                 wifiConfigured = false;
+                wifiPortalActive = false;
+                wifiSetupFailed = false;
                 wifiResetRequested = true;
                 networkChanged = true;
                 tft.setBrightness(normalBrightness());
